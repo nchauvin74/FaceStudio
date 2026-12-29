@@ -1,0 +1,78 @@
+# Public source allowlist. Everything else stays local, regardless of file name,
+# extension or depth, including scans, photos, movies, avatar exports and weights.
+*
+!/.gitignore
+!/README.md
+!/AVATAR.md
+!/requirements.txt
+!/requirement.txt
+!/app.py
+!/benchmark.py
+!/check_camera.py
+!/create_avatar.py
+!/guided_scan.py
+!/inspect_avatar.py
+!/validate.py
+!/Face Studio.cmd
+!/Setup.cmd
+!/Setup Scan.cmd
+!/Setup DLSS 5.cmd
+!/Setup Phonon 6.8M.cmd
+!/Detail Scan.cmd
+!/Hair Scan.cmd
+!/Avatar Demo.cmd
+!/Sample.cmd
+!/studio/
+!/studio/*.py
+!/tests/
+!/tests/*.py
+!/tools/
+!/tools/expression_presets.py
+!/assets/
+!/assets/LICENSE-GNM.txt
+!/assets/LICENSE-YuNet.txt
+!/native/
+!/native/dlss/
+!/native/dlss/attach.cmake
+!/native/dlss/main.cpp
+
+# Keep these private even if an allowed source directory is expanded later.
+Scans/
+models/
+.work/
+.venv/
+__pycache__/
+*.npz
+*.npy
+*.glb
+*.gltf
+*.blend*
+*.obj
+*.ply
+*.fbx
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.heic
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.wav
+*.json
+*.tflite
+*.onnx
+*.gguf
+*.safetensors
+*.pt
+*.pth
+*.ckpt
+*.bin
+*.dll
+*.exe
+*.log
+*.part
+.env*
+My Avatar*
+Test My Avatar*
