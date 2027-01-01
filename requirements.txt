@@ -9,8 +9,17 @@ moderngl==5.13.0
 numpy==2.5.5
 opencv-python-headless==5.1.0.95
 PySide6-Essentials==6.12.1
+
+# Scan guidance and Conversation speech, voice matching and facial animation.
+# Ollama runs separately on Windows. See the Conversation section in README.md.
 ptts==0.10.0 ; sys_platform == "win32"
+callable-lipsync==0.9.0
+onnxruntime==1.32.0
+pytinyasr==0.1.0
+sounddevice==0.5.6
 huggingface-hub==0.36.2 ; sys_platform == "win32"
+
+# Full-resolution Windows camera capture.
 winrt-runtime==4.2.1 ; sys_platform == "win32"
 winrt-Windows.Devices.Enumeration==4!10.0.28000.3231 ; sys_platform == "win32"
 winrt-Windows.Foundation==4!10.0.28000.3231 ; sys_platform == "win32"

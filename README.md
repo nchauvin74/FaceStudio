@@ -1,6 +1,12 @@
 # Face Studio
 
-Animate a textured 3D head from a webcam on Windows. Face Studio tracks a face with Google GNM v4, fits a personal avatar from eight photos and renders it as a mesh or Gaussian splats. Export the rig as a GLB for Blender or use the optional DLSS 5 community renderer.
+Face Studio is a Windows app for creating, animating and talking to 3D avatars. Build a head from eight photographs, render it as a textured mesh or Gaussian splats, and export a GLB rig for Blender. Both animation modes support the optional [DLSS 5 community renderer](#dlss-5-output).
+
+| After [installation](#installation) | Open | What drives the avatar |
+|---|---|---|
+| [Scan yourself](#first-scan) or animate a head live | `Face Studio.cmd` | Google GNM v4 tracks your face and head through the webcam |
+| [Talk to a saved avatar](#conversation) | `Conversation.cmd` | The avatar speaks and moves in response to your voice or typed messages. The webcam stays off |
+| Try a synthetic head | `Avatar Demo.cmd` | A sample video drives the head. You can also switch the input to **Conversation** |
 
 ## Installation
 
@@ -15,7 +21,9 @@ cd FaceStudio
 & ".\Face Studio.cmd"
 ```
 
-[Setup.cmd](Setup.cmd) creates a local Python 3.13 environment in `.venv`, installs [requirements.txt](requirements.txt) and prepares the models. The Windows PyTorch wheel is about 2.75 GB and the model downloads total roughly 2.1 GB. Allow additional disk space for the installed packages and caches. The first launch may take a while to initialize CUDA.
+[Setup.cmd](Setup.cmd) creates a local Python 3.13 environment in `.venv`, installs [requirements.txt](requirements.txt) and prepares the base models. The Windows PyTorch wheel is about 2.75 GB and the base model downloads total roughly 2.1 GB. Allow additional disk space for the installed packages and caches. The first launch may take a while to initialize CUDA. [Conversation](#conversation) also needs Ollama and a local reply model.
+
+**Updating an existing checkout.** Close Face Studio, run `git pull --ff-only`, then rerun `.\Setup.cmd` to install the new speech and animation packages. The alternate [requirement.txt](requirement.txt) includes the same dependency list.
 
 **Try it without a webcam.** Run `.\Sample.cmd` for landmark and mesh tracking. Run `& ".\Avatar Demo.cmd"` to build a separate demo head from a second synthetic video on first use. Both clips come from Google's GNM sample data. No personal avatar is required.
 
@@ -46,7 +54,67 @@ For a two-photo hair update, open an existing profile and choose **Create avatar
 
 Full guided scans save accepted, full-resolution photos and a manifest in a new `Scans/` folder immediately, even if you later cancel. Live preview frames stay in memory. Avatar profiles, exported heads and comparison sheets can identify a person. Keep the original scan folder for later refinement.
 
-The [Git ignore rules](.gitignore) allow only source files, launchers, documentation, dependency lists and third-party notices. Scans, media, avatars, weights, caches and local environments stay untracked. Check what is staged before sharing any changes. Git ignore rules do not protect files you force-add, upload manually or sync with another service.
+The [Git ignore rules](.gitignore) allow source files, launchers, documentation, dependency lists, third-party notices and the [public speaker catalog](assets/phonon-voices.json). Scans, media, avatars, voice preferences, weights, caches and local environments stay untracked. Check what is staged before sharing any changes. Git ignore rules do not protect files you force-add, upload manually or sync with another service.
+
+## Conversation
+
+### First conversation
+
+1. Complete the [base installation](#installation). Install [Ollama for Windows](https://ollama.com/download/windows), start it and download the default reply model once in PowerShell.
+
+   ```powershell
+   ollama pull qwen3-vl:2b-instruct
+   ```
+
+2. Launch **Conversation.cmd** and choose **Open…** to load a saved `.npz` avatar. You can also drag an NPZ onto the launcher. To try the synthetic head, run **Avatar Demo.cmd** once and open `assets\example.npz`. In an open viewer, choose **Conversation** from the input menu. Switching away from a live scan ends the scan.
+3. Select the spoken **Language**. English works without a Hugging Face account. For other languages, follow [Phonon setup](#phonon-setup). Face Studio quietly auditions eligible speakers and caches three generic mouth movement measurements per voice. The first match can take longer while it downloads and evaluates voices.
+4. When the panel shows **Ready**, type a question and press **Enter** to test the spoken reply. To use your microphone, click **Start listening**, wait for **Listening**, speak and pause for about a second. Face Studio releases the default Windows microphone while the avatar answers and reopens it for the next turn.
+5. Use **Mute mic** to stop listening or **Interrupt** (`Esc`) to stop a reply. **New chat**, changing the avatar or language, and leaving Conversation clear the session and turn off the microphone. Changing the render output preserves the conversation.
+
+To start directly with a saved profile, replace `Head.npz` with your avatar path. Gaussian splatting is the default. After [DLSS setup](#dlss-5-output), you can append `--render dlss5-native` to the Python command for native motion at 768 × 768.
+
+```powershell
+.\.venv\Scripts\python.exe app.py --conversation --avatar "Head.npz"
+```
+
+### Phonon setup
+
+**Speech synthesis.** English, French, German, Spanish and Portuguese share [Phonon 40M multilingual](https://huggingface.co/gradium/phonon-40m-multilingual). Arabic, Dutch, Finnish, Hindi, Italian, Japanese, Korean, Norwegian, Polish and Swedish use their respective [Gradium](https://huggingface.co/gradium) 40M language checkpoints. English automatically falls back to the public [Phonon 31M](https://huggingface.co/gradium/phonon-31m-en) if the 40M download is unavailable.
+
+For a first 40M installation, review the checkpoint terms on Hugging Face and request access. Run `.venv\Scripts\hf.exe auth login` in the project directory, then open the conversation or select **Retry**. You can also download `model.q8.gguf`, `default-voice.safetensors`, `config.json` and `tokenizer.json` from the signed-in multilingual repository to `models/phonon-40m-multilingual/`. Face Studio verifies those four files and can reuse them offline. It calibrates the voices separately for each model size.
+
+### Automatic voice matching
+
+Phonon 40M multilingual uses the conversational speakers in [Gradium’s catalog](https://huggingface.co/gradium/phonon-voices) for the selected language. There are 30 English, 15 French, 13 German, 25 Spanish and 12 Portuguese voices. The English pool includes the bundled default, Reuben, and excludes the separate character voices.
+
+The [voice estimator](studio/voice_estimator.py) uses the original front and two 25° photos from a uniquely matching scan. It skips ambiguous faces, corrects head tilt and combines the views with their mirror images. On first use, Face Studio downloads and verifies the TinyLens [age](https://huggingface.co/tinylens/age-classifier-small) and [gender](https://huggingface.co/tinylens/gender-classifier-small) models (about 26 MB total). They run locally on the CPU during voice selection. Crops and estimates stay in memory.
+
+The [matcher](studio/voice_match.py) uses the suggested male or female voice category, prefers the closest available age group, then compares predicted mouth movement with the scan. It ignores each uncertain estimate independently. Without usable photos it can still match mouth movement against the saved mesh. Hover over the voice label to see how it was selected. The displayed age group and gender describe the Gradium voice. Photo estimates can be wrong and cannot establish a person's gender identity, exact age, personality or natural voice.
+
+**Optional voice preference.** A saved preference skips photo estimation and applies to refinements with the same rig. To set one from PowerShell, substitute your avatar filename in the following command.
+
+```powershell
+.\.venv\Scripts\python.exe -m studio.voice_preferences "avatar.npz" --gender male --age-group Middle-age
+```
+
+Choose `male` or `female`. The optional age group can be `Young`, `"Young Adult"`, `Adult`, `Middle-age` or `"Older Adult"`. To restore automatic estimates, replace the options after the filename with `--clear`. Reopen the avatar in Conversation to apply changes. Preferences stay in the local, Git-ignored `VoicePreferences/` folder.
+
+### Local speech and animation
+
+**How it moves.** The design adapts [Pocket Avatar's conversation loop](https://github.com/kerpopule/pocket-avatar/blob/main/src/index.ts) and [audio-driven animation](https://github.com/kerpopule/pocket-avatar/blob/main/src/photo/mouth.worker.ts) to the saved 3D rig. Phonon synthesizes each reply. [Callable LipSync Tiny](https://github.com/callabledev/callable-lipsync) converts its audio to expression, jaw, gaze and head motion. Face Studio interpolates the motion against speaker playback time and deforms the saved GNM head without webcam landmarks or mesh regression. The expression and age sliders still work.
+
+**Live transcription.** When you first enable listening, [pytinyasr](https://pypi.org/project/pytinyasr/) downloads the selected language pack and a Silero speech detector from [Telegram TinyASR](https://huggingface.co/TelegramMessenger/TinyASR). It verifies checksums and reuses the cache in `models/tinyasr/`. TinyASR processes 16 kHz mono audio on the CPU. The live preview changes as you speak. Only finalized words enter the conversation. The app allows extra time for short hesitations and discards unfinished speech when you mute or interrupt.
+
+**Local processing.** The app sends text and up to six previous turns to Ollama on this computer at 127.0.0.1 port 11434. Set `FACE_STUDIO_OLLAMA_MODEL` to use a different installed local model. Audio and transcripts stay in memory in Face Studio. Photos remain local. The app sends no media to the language model.
+
+### Conversation troubleshooting
+
+| Symptom | What to check |
+|---|---|
+| The voice is ready but the avatar cannot reply | Start Ollama and run `ollama list`. If the default model is missing, run `ollama pull qwen3-vl:2b-instruct`. |
+| Voice setup pauses | Check model access for the chosen language, sign in as described in [Phonon setup](#phonon-setup) and choose **Retry**. The first match also needs internet access for the speaker files in `models/phonon-voices/`. |
+| Typed replies work but speech input fails | Check the default input device and microphone access for desktop apps in Windows. Allow the first TinyASR download to complete. |
+| The voice label reports a mesh fallback | Keep the original eight-photo archive under `Scans/`. Automatic estimates need a unique match and a clear face in at least one front or 25° view. The optional preference works without photos. |
 
 ## Viewer controls
 

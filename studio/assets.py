@@ -56,6 +56,12 @@ def verified(path, expected):
         return hashlib.file_digest(f, "sha256").hexdigest() == expected
 
 
+def face_detector():
+    path = MODELS / "yunet.onnx"
+    fetch(path, *_FILES["yunet.onnx"])
+    return path
+
+
 def fetch(path, url, digest, *, status=print):
     """Keep the last good copy intact until a complete download passes SHA-256."""
     if verified(path, digest):

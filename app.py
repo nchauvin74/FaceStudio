@@ -35,8 +35,12 @@ def create_app(multisampling=4):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--demo", action="store_true", help="Play Google's synthetic sample")
-    parser.add_argument("--camera", type=int, help="Preferred camera index")
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument("--demo", action="store_true", help="Play Google's synthetic sample")
+    source.add_argument("--camera", type=int, help="Preferred camera index")
+    source.add_argument(
+        "--conversation", action="store_true", help="Talk to a saved avatar without camera tracking"
+    )
     parser.add_argument("--avatar", help="Open a saved Face Studio .npz avatar")
     parser.add_argument(
         "--age", type=int, help="Relative age effect from -100 to +100, 0 for the scan"

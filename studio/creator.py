@@ -210,6 +210,9 @@ class Creator(QFrame):
         for w in (self.selection, self.save, self.glb):
             w.setEnabled(self.profile is not None)
         self.refine.setVisible(not capturing and self.profile is not None)
+        if getattr(self.host, "conversing", False):
+            self.create.hide()
+            self.refine.hide()
         self.refine.setEnabled(self.profile is not None and self.profile.views == len(TARGETS))
         self.build_fit.setVisible(capturing and not self.demo)
         self.build_fit.setEnabled(False)

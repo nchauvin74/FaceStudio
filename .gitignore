@@ -14,6 +14,7 @@
 !/inspect_avatar.py
 !/validate.py
 !/Face Studio.cmd
+!/Conversation.cmd
 !/Setup.cmd
 !/Setup Scan.cmd
 !/Setup DLSS 5.cmd
@@ -38,6 +39,7 @@
 
 # Keep these private even if an allowed source directory is expanded later.
 Scans/
+VoicePreferences/
 models/
 .work/
 .venv/
@@ -61,6 +63,7 @@ __pycache__/
 *.avi
 *.wav
 *.json
+!/assets/phonon-voices.json
 *.tflite
 *.onnx
 *.gguf

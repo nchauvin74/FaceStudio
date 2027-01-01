@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QSlider,
+    QStackedWidget,
     QVBoxLayout,
     QWidget,
 )
@@ -24,6 +25,7 @@ from .dlss_assets import SIZE as DLSS_SIZE
 from .metrics import FrameRate, FrameTiming
 from .preview import CameraView
 from .renderer import Viewport
+from .talk import ConversationPanel
 from .video import DLSS_MODES, VideoWorker
 from .worker import Worker
 
@@ -145,6 +147,8 @@ class Window(QMainWindow):
         self.setMinimumSize(1000, 580)
         self.resize(1260, 852)
         self.worker = Worker(args.device)
+        self.conversing = False
+        self.device_label = "Local processing"
         self.tracker_ready = False
         self.initial_render = getattr(args, "render", "splats")
         self.initial_age = getattr(args, "age", None)
@@ -182,13 +186,16 @@ class Window(QMainWindow):
         top.addStretch()
         self.input = QComboBox()
         self.input.setMinimumWidth(220)
-        self.input.setAccessibleName("Video input")
+        self.input.setAccessibleName("Input mode")
         for name, index in cameras():
             self.input.addItem(name, index)
             if args.camera == index:
                 self.input.setCurrentIndex(self.input.count() - 1)
         self.input.addItem("Sample video", -1)
         if args.demo:
+            self.input.setCurrentIndex(self.input.count() - 1)
+        self.input.addItem("Conversation", -2)
+        if getattr(args, "conversation", False):
             self.input.setCurrentIndex(self.input.count() - 1)
         self.input.currentIndexChanged.connect(self.switch)
         self.button = QPushButton("Start")
@@ -245,15 +252,18 @@ class Window(QMainWindow):
         reset.setCursor(Qt.PointingHandCursor)
         panes = QHBoxLayout()
         panes.setSpacing(16)
-        panes.addWidget(
+        self.left = QStackedWidget()
+        self.left.addWidget(
             panel(
                 "Landmarks",
                 "GLR Edge XXS  ·  729 points",
                 self.camera,
                 [self.landmark_toggle, self.mirror_toggle, None, self.resolution],
-            ),
-            1,
+            )
         )
+        self.talk = ConversationPanel(self)
+        self.left.addWidget(self.talk)
+        panes.addWidget(self.left, 1)
         head_panel = panel(
             "3D head",
             self.render_tag,
@@ -295,7 +305,7 @@ class Window(QMainWindow):
             "Subtle",
             "Exaggerated",
             "Natural",
-            "0% relaxes the face. 100% follows GNM. 200% exaggerates expressions. "
+            "0% relaxes the face. 100% follows the input. 200% exaggerates expressions. "
             "Head motion and gaze stay live.",
             self.expression_changed,
         )
@@ -317,7 +327,10 @@ class Window(QMainWindow):
         layout.addLayout(bottom)
         self.worker.frame_ready.connect(self.refresh, Qt.QueuedConnection)
         self.worker.finished.connect(self.on_finished)
-        self.worker.start()
+        if self.input.currentData() == -2:
+            self.switch()
+        else:
+            self.worker.start()
 
     def load_age(self, saved):
         value = saved if self.initial_age is None else self.initial_age
@@ -348,6 +361,8 @@ class Window(QMainWindow):
         self.view.update()
 
     def configure_video(self):
+        if self.conversing:
+            self.talk.bind(self.creator.profile)
         for control in self.age_controls:
             control.setVisible(self.creator.selected)
         for control in self.expression_controls:
@@ -360,7 +375,7 @@ class Window(QMainWindow):
             self.wire_toggle.setChecked(False)
             self.mix.setValue(self.strengths[mode])
         self.wire_toggle.setVisible(not enabled)
-        self.lock.setVisible(not enabled)
+        self.lock.setVisible(not enabled and not self.conversing)
         self.guides.setVisible(mode == "dlss5-native")
         if mode != "dlss5-native":
             self.guides.setCurrentIndex(0)
@@ -368,10 +383,14 @@ class Window(QMainWindow):
         self.mix.setVisible(enabled)
         self.video_label = DLSS_MODES.get(mode, "")
         self.render_tag.setText(
-            f"Preparing {self.video_label}…" if enabled else "GMR ViT-L  ·  17,821 vertices"
+            f"Preparing {self.video_label}…"
+            if enabled
+            else "Audio animation  ·  17,821 vertices"
+            if self.conversing
+            else "GMR ViT-L  ·  17,821 vertices"
         )
         self.video_rate = FrameRate(40)
-        if self.tracker_ready and enabled:
+        if (self.tracker_ready or self.conversing) and enabled:
             self.view.set_video(self.video)
             self.video.select(True, mode)
         else:
@@ -394,7 +413,7 @@ class Window(QMainWindow):
         self.enhanced_frames += 1
         fps = self.video_rate.observe(time.perf_counter())
         desc = f"{self.video_label} {DLSS_SIZE}²"
-        if self.active and self.camera.prediction is not None:
+        if self.conversing or (self.active and self.camera.prediction is not None):
             desc += f"  ·  {fps:.1f} updates/s  ·  {elapsed:.0f} ms"
         else:
             desc += "  ·  Rest pose"
@@ -414,19 +433,24 @@ class Window(QMainWindow):
         self.view.update()
 
     def message(self, text):
+        if self.conversing:
+            return
         self.state.setText(text if len(text) < 65 else "Input unavailable")
         self.camera.message = text
         self.camera.update()
 
     def loaded(self, device):
         self.tracker_ready = True
-        self.backend.setText(device + "  ·  Local")
+        self.device_label = device + "  ·  Local"
         self.button.setEnabled(True)
         self.creator.create.setEnabled(True)
+        if self.conversing:
+            return
+        self.backend.setText(self.device_label)
         if not self.closing:
             self.toggle()
 
-    def clear(self):
+    def clear(self, *, changing_mode=False):
         if self.creator.capturing:
             self.creator.end()
         self.painted = FrameRate()
@@ -438,10 +462,49 @@ class Window(QMainWindow):
         self.metrics.clear()
         self.resolution.setText("—")
         self.was_tracking = None
-        if self.creator.postprocess:
+        if self.creator.postprocess or changing_mode:
             self.configure_video()
 
     def switch(self):
+        conversation = self.input.currentData() == -2
+        if conversation != self.conversing:
+            self.active = False
+            self.worker.select(None, False)
+            if self.creator.capturing:
+                self.creator.end()
+            self.conversing = conversation
+            self.left.setCurrentIndex(int(conversation))
+            self.button.setVisible(not conversation)
+            self.smoothing.setVisible(not conversation)
+            self.creator.show_controls(False)
+            for key in ("live", "rest"):
+                combo = self.creator.selection
+                combo.model().item(combo.findData(key)).setEnabled(not conversation)
+            if conversation:
+                self.backend.setText("Local voice  ·  Camera off")
+                if self.creator.profile and (self.creator.static or not self.creator.selected):
+                    self.creator.choose("splats")
+                self.state.setText(
+                    "Open a saved avatar" if not self.creator.selected else "Preparing conversation"
+                )
+                if not self.creator.profile:
+                    self.creator.detail.setText(
+                        "Open a saved Face Studio avatar to start a conversation."
+                    )
+                self.clear(changing_mode=True)
+                return
+            self.talk.bind(None)
+            self.creator.describe()
+            self.backend.setText(self.device_label)
+            self.button.setText("Start")
+            self.clear(changing_mode=True)
+            if not self.tracker_ready:
+                self.message("Loading tracker")
+                if not self.worker.isRunning():
+                    self.worker.start()
+                return
+            self.toggle()
+            return
         if self.active:
             self.clear()
             source = self.input.currentData()
@@ -459,6 +522,8 @@ class Window(QMainWindow):
             self.message("Stopped")
 
     def error(self, msg):
+        if self.conversing:
+            return
         self.active = False
         self.button.setText("Start")
         self.clear()
@@ -523,7 +588,13 @@ class Window(QMainWindow):
             self.metrics.setText(stats)
 
     def closeEvent(self, event):
-        if self.worker.isRunning() or self.video.isRunning() or self.creator.job is not None:
+        self.talk.bind(None)
+        if (
+            self.worker.isRunning()
+            or self.video.isRunning()
+            or self.creator.job is not None
+            or self.talk.retiring
+        ):
             event.ignore()
             self.closing = True
             self.hide()
@@ -542,6 +613,7 @@ class Window(QMainWindow):
             and not self.worker.isRunning()
             and not self.video.isRunning()
             and self.creator.job is None
+            and self.talk.retiring is None
         ):
             self.close()
             from PySide6.QtWidgets import QApplication
